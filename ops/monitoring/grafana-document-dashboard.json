@@ -1,0 +1,55 @@
+{
+  "title": "Banking Document Generation Platform — Overview",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "DOCX Rendered Total",
+      "targets": [{ "expr": "document_docx_rendered_total" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "PDF Converted Total",
+      "targets": [{ "expr": "document_pdf_converted_total" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Outbox Pending",
+      "targets": [{ "expr": "document_outbox_pending_count" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Dead-Letter Jobs",
+      "targets": [{ "expr": "document_job_dead_letter_count" }]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "DOCX & PDF Duration (p50 / p95 / p99)",
+      "targets": [
+        { "expr": "document_docx_render_duration_seconds", "legendFormat": "DOCX {{quantile}}" },
+        { "expr": "document_pdf_convert_duration_seconds", "legendFormat": "PDF {{quantile}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Job Failures by Stage & Category",
+      "targets": [{ "expr": "rate(document_job_failed_total[5m])", "legendFormat": "{{stage}}/{{category}}" }]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "HikariCP Active vs Pending Connections",
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "active" },
+        { "expr": "hikaricp_connections_pending", "legendFormat": "pending" }
+      ]
+    }
+  ]
+}

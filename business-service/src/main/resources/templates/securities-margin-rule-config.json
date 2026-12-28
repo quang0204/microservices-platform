@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "1.0",
+  "dataSchema": {
+    "requiredFields": ["amount", "accountNo", "investor.fullName", "effectiveDate"],
+    "fieldTypes": {
+      "amount": "NUMBER",
+      "accountNo": "STRING",
+      "effectiveDate": "DATE",
+      "investor": "OBJECT",
+      "marginSecurities": "ARRAY"
+    }
+  },
+  "fieldMappings": {
+    "amount_raw": "amount",
+    "account_no": "accountNo",
+    "investor.full_name": { "source": "investor.fullName", "defaultValue": "" },
+    "investor.id_number": { "source": "investor.idNumber", "defaultValue": "" },
+    "investor.id_issue_date": { "source": "investor.idIssueDate", "defaultValue": "" },
+    "investor.id_issue_place": { "source": "investor.idIssuePlace", "defaultValue": "" },
+    "investor.address": { "source": "investor.address", "defaultValue": "" },
+    "investor.phone": { "source": "investor.phone", "defaultValue": "" },
+    "investor.email": { "source": "investor.email", "defaultValue": "" },
+    "investor.bank_account": { "source": "investor.bankAccount", "defaultValue": "" },
+    "investor.bank_name": { "source": "investor.bankName", "defaultValue": "" }
+  },
+  "formattingConfig": {
+    "amount": {
+      "type": "VND",
+      "targetField": "amount_vnd",
+      "wordsField": "amount_words",
+      "defaultValue": 0
+    },
+    "effectiveDate": {
+      "type": "DATE",
+      "targetField": "effective_date"
+    }
+  },
+  "collections": {
+    "marginSecurities": {
+      "source": "marginSecurities",
+      "indexField": "stt",
+      "countField": "margin_security_count",
+      "asTable": true
+    }
+  },
+  "clauses": {
+    "TIER_UNDER_100M": "Hạn mức đăng ký dưới 100 triệu đồng thuộc phân hạng TIÊU CHUẨN: áp dụng giao dịch tiền mặt (Tiểu khoản đuôi 1), chưa cấp hạn mức vay ký quỹ (Margin), phí giao dịch 0,25% và hỗ trợ qua tổng đài trong giờ giao dịch.",
+    "TIER_100M_TO_500M": "Hạn mức từ 100 triệu đến dưới 500 triệu đồng thuộc phân hạng BẠC (SILVER): phí giao dịch ưu đãi 0,20%, được cấp hạn mức Margin cơ bản với lãi suất 11,5%/năm và tự động duyệt hạn mức trực tuyến.",
+    "TIER_500M_TO_1B": "Hạn mức từ 500 triệu đến dưới 1 tỷ đồng thuộc phân hạng VÀNG (GOLD): phí giao dịch ưu đãi 0,15%, lãi suất Margin 10,5%/năm, miễn phí lưu ký 06 tháng đầu, nhận báo cáo phân tích chuyên sâu và có Chuyên viên tư vấn đầu tư (Broker) riêng.",
+    "TIER_OVER_1B": "Hạn mức từ 1 tỷ đồng trở lên thuộc phân hạng KIM CƯƠNG (DIAMOND VIP): phí giao dịch đặc biệt 0,10%, lãi suất Margin 9,0%/năm, miễn phí lưu ký 12 tháng, Chuyên viên Private Banker hỗ trợ 24/7 và áp dụng quy trình đồng phê duyệt cấp cao của Ủy ban Quản trị Rủi ro."
+  },
+  "rules": [
+    {
+      "id": "R_AMOUNT_UNDER_100M",
+      "priority": 10,
+      "condition": { "op": "LT", "field": "amount_raw", "value": 100000000 },
+      "enableSections": ["TIER_STANDARD_SECTION"],
+      "enableClauses": ["TIER_UNDER_100M"],
+      "setVariables": {
+        "tier_label": "PHÂN HẠNG TIÊU CHUẨN (< 100 TRIỆU)",
+        "brokerage_fee_rate": "0,25%",
+        "has_margin": false,
+        "no_margin": true,
+        "requires_committee_approval": false,
+        "margin_interest_rate": "Không áp dụng",
+        "initial_margin_ratio": "Không áp dụng",
+        "maintenance_margin_ratio": "Không áp dụng",
+        "force_sell_ratio": "Không áp dụng",
+        "approval_authority": "Phê duyệt tự động (Hệ thống)"
+      }
+    },
+    {
+      "id": "R_AMOUNT_100M_TO_500M",
+      "priority": 20,
+      "condition": {
+        "op": "AND",
+        "children": [
+          { "op": "GTE", "field": "amount_raw", "value": 100000000 },
+          { "op": "LT", "field": "amount_raw", "value": 500000000 }
+        ]
+      },
+      "enableSections": ["TIER_SILVER_SECTION", "MARGIN_TRADING_ADDENDUM"],
+      "enableClauses": ["TIER_100M_TO_500M"],
+      "setVariables": {
+        "tier_label": "PHÂN HẠNG BẠC — SILVER (100 TRIỆU – DƯỚI 500 TRIỆU)",
+        "brokerage_fee_rate": "0,20%",
+        "has_margin": true,
+        "no_margin": false,
+        "requires_committee_approval": false,
+        "margin_interest_rate": "11,5%/năm",
+        "initial_margin_ratio": "50%",
+        "maintenance_margin_ratio": "35%",
+        "force_sell_ratio": "30%",
+        "approval_authority": "Trưởng phòng Giao dịch"
+      }
+    },
+    {
+      "id": "R_AMOUNT_500M_TO_1B",
+      "priority": 30,
+      "condition": {
+        "op": "AND",
+        "children": [
+          { "op": "GTE", "field": "amount_raw", "value": 500000000 },
+          { "op": "LT", "field": "amount_raw", "value": 1000000000 }
+        ]
+      },
+      "enableSections": ["TIER_GOLD_SECTION", "MARGIN_TRADING_ADDENDUM"],
+      "enableClauses": ["TIER_500M_TO_1B"],
+      "setVariables": {
+        "tier_label": "PHÂN HẠNG VÀNG — GOLD (500 TRIỆU – DƯỚI 1 TỶ)",
+        "brokerage_fee_rate": "0,15%",
+        "has_margin": true,
+        "no_margin": false,
+        "requires_committee_approval": false,
+        "margin_interest_rate": "10,5%/năm",
+        "initial_margin_ratio": "50%",
+        "maintenance_margin_ratio": "32%",
+        "force_sell_ratio": "27%",
+        "approval_authority": "Giám đốc Chi nhánh"
+      }
+    },
+    {
+      "id": "R_AMOUNT_OVER_1B",
+      "priority": 40,
+      "condition": { "op": "GTE", "field": "amount_raw", "value": 1000000000 },
+      "enableSections": ["TIER_DIAMOND_SECTION", "MARGIN_TRADING_ADDENDUM", "HIGH_VALUE_RISK_COMMITTEE"],
+      "enableClauses": ["TIER_OVER_1B"],
+      "setVariables": {
+        "tier_label": "PHÂN HẠNG KIM CƯƠNG — DIAMOND VIP (TỪ 1 TỶ TRỞ LÊN)",
+        "brokerage_fee_rate": "0,10%",
+        "has_margin": true,
+        "no_margin": false,
+        "requires_committee_approval": true,
+        "margin_interest_rate": "9,0%/năm",
+        "initial_margin_ratio": "50%",
+        "maintenance_margin_ratio": "30%",
+        "force_sell_ratio": "25%",
+        "approval_authority": "Ủy ban Quản trị Rủi ro & Tổng Giám đốc"
+      }
+    }
+  ]
+}

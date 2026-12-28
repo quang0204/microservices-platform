@@ -1,0 +1,271 @@
+# ==============================================================================
+# API Gateway — Base Configuration (Spring Boot 4.1.1 / Spring Cloud 2025.1.2)
+# Fail-safe defaults: Swagger OFF, X-Forwarded-For trust OFF, INFO logging.
+# Environment-specific overrides live in application-{dev,test,prod}.yaml.
+# ==============================================================================
+server:
+  port: ${PORT:8081}
+  forward-headers-strategy: ${GATEWAY_FORWARD_HEADERS_STRATEGY:framework}
+
+spring:
+  application:
+    name: api-gateway
+  reactor:
+    context-propagation: auto
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/identity-realm}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2s}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: ${GATEWAY_HTTP_CONNECT_TIMEOUT_MS:3000}
+            # Must be >= max Resilience4j TimeLimiter duration (30s for Excel exports)
+            response-timeout: ${GATEWAY_HTTP_RESPONSE_TIMEOUT:30s}
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              "[/**]":
+                allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers:
+                  - Authorization
+                  - Content-Type
+                  - X-Request-Id
+                  - Idempotency-Key
+                exposed-headers:
+                  - X-Trace-Id
+                  - X-RateLimit-Limit
+                  - X-RateLimit-Remaining
+                allow-credentials: true
+                max-age: 3600
+          default-filters:
+            # Prevent duplicate CORS headers when downstream also emits them
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+            # Strip any client-spoofed internal secret, then inject trusted Gateway secret
+            - RemoveRequestHeader=X-Internal-Secret
+            - SetRequestHeader=X-Internal-Secret, ${GATEWAY_INTERNAL_SECRET:}
+          routes:
+            # ------------------------------------------------------------------
+            # 1. Identity Service (context-path: /identity)
+            # ------------------------------------------------------------------
+            - id: auth-service-route
+              uri: ${gateway.services.identity-uri}
+              predicates:
+                - Path=/api/v1/auth/**
+              filters:
+                - PrefixPath=/identity
+                - name: CircuitBreaker
+                  args:
+                    name: authServiceCb
+                    fallbackUri: forward:/fallback/auth-service
+
+            - id: identity-admin-route
+              uri: ${gateway.services.identity-uri}
+              predicates:
+                - Path=/api/v1/customers/**, /api/v1/admin/**
+              filters:
+                - PrefixPath=/identity
+                - name: CircuitBreaker
+                  args:
+                    name: identityServiceCb
+                    fallbackUri: forward:/fallback/identity-service
+
+            # ------------------------------------------------------------------
+            # 2. Business Service (context-path: /business)
+            # ------------------------------------------------------------------
+            - id: document-service-route
+              uri: ${gateway.services.business-uri}
+              predicates:
+                - Path=/api/v1/documents/**
+              filters:
+                - PrefixPath=/business
+                - name: CircuitBreaker
+                  args:
+                    name: documentServiceCb
+                    fallbackUri: forward:/fallback/document-service
+
+            - id: leave-service-route
+              uri: ${gateway.services.business-uri}
+              predicates:
+                - Path=/leave-requests/**
+              filters:
+                - PrefixPath=/business
+                - name: CircuitBreaker
+                  args:
+                    name: leaveServiceCb
+                    fallbackUri: forward:/fallback/leave-service
+
+            - id: excel-schedule-route
+              uri: ${gateway.services.business-uri}
+              predicates:
+                - Path=/excel/**, /job_schedule/**
+              filters:
+                - PrefixPath=/business
+                - name: CircuitBreaker
+                  args:
+                    name: excelServiceCb
+                    fallbackUri: forward:/fallback/excel-service
+
+            # ------------------------------------------------------------------
+            # 3. Notification & WebSocket Routes (specific path BEFORE generic /ws/**)
+            # ------------------------------------------------------------------
+            - id: notification-service-route
+              uri: ${gateway.services.notification-uri}
+              predicates:
+                - Path=/api/v1/notifications/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: notificationServiceCb
+                    fallbackUri: forward:/fallback/notification-service
+
+            - id: notification-websocket-route
+              uri: ${gateway.services.notification-ws-uri}
+              order: 10
+              predicates:
+                - Path=/ws/notifications/**
+
+            - id: backend-websocket-route
+              uri: ${gateway.services.backend-ws-uri}
+              order: 20
+              predicates:
+                - Path=/ws/**
+
+            # ------------------------------------------------------------------
+            # 4. Swagger / OpenAPI Docs (guarded by GatewaySecurityConfig)
+            # ------------------------------------------------------------------
+            - id: swagger-docs-route
+              uri: ${gateway.services.identity-uri}
+              predicates:
+                - Path=/swagger-ui.html, /swagger-ui/**, /v3/api-docs/**
+              filters:
+                - PrefixPath=/identity
+
+gateway:
+  services:
+    identity-uri: ${IDENTITY_SERVICE_URI:http://localhost:8080}
+    business-uri: ${BUSINESS_SERVICE_URI:http://localhost:8082}
+    notification-uri: ${NOTIFICATION_SERVICE_URI:http://localhost:8080}
+    notification-ws-uri: ${NOTIFICATION_WS_URI:ws://localhost:8080}
+    backend-ws-uri: ${BACKEND_WS_URI:ws://localhost:8080}
+  security:
+    # Fail-safe default: Swagger requires ADMIN unless explicitly opened in dev
+    swagger-public: ${GATEWAY_SWAGGER_PUBLIC:false}
+  rate-limit:
+    enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+    # Fail-safe default: ignore spoofable X-Forwarded-For unless behind trusted proxy
+    trust-forwarded-for: ${GATEWAY_TRUST_FORWARDED_FOR:false}
+    default-requests-per-minute: ${GATEWAY_RATE_LIMIT_DEFAULT_RPM:120}
+    auth-requests-per-minute: ${GATEWAY_RATE_LIMIT_AUTH_RPM:20}
+    document-generate-requests-per-minute: ${GATEWAY_RATE_LIMIT_DOC_GEN_RPM:30}
+    admin-requests-per-minute: ${GATEWAY_RATE_LIMIT_ADMIN_RPM:60}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 80
+        slow-call-duration-threshold: 8s
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      auth:
+        base-config: default
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        slow-call-duration-threshold: 5s
+      heavy:
+        base-config: default
+        slow-call-duration-threshold: 20s
+    instances:
+      authServiceCb:
+        base-config: auth
+      identityServiceCb:
+        base-config: default
+      documentServiceCb:
+        base-config: default
+      leaveServiceCb:
+        base-config: default
+      excelServiceCb:
+        base-config: heavy
+      notificationServiceCb:
+        base-config: default
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 12s
+        cancel-running-future: true
+      auth:
+        timeout-duration: 8s
+        cancel-running-future: true
+      asyncSubmit:
+        # Document generation is async (202 Accepted) + template upload; do not hold threads 30s
+        timeout-duration: 10s
+        cancel-running-future: true
+      heavy:
+        timeout-duration: 30s
+        cancel-running-future: true
+    instances:
+      authServiceCb:
+        base-config: auth
+      identityServiceCb:
+        base-config: default
+      documentServiceCb:
+        base-config: asyncSubmit
+      leaveServiceCb:
+        base-config: default
+      excelServiceCb:
+        base-config: heavy
+      notificationServiceCb:
+        base-config: default
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:0.1}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.gateway: INFO
+    com.demo.gateway: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [${spring.application.name:},%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n"

@@ -1,0 +1,20 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  kafka:
+    listener:
+      auto-startup: false
+  task:
+    scheduling:
+      enabled: false
+
+aws:
+  region: ap-southeast-2
+  access-key: test-key
+  secret-key: test-secret
+  s3:
+    bucket: test-bank-bucket

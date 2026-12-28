@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/changes/001-init-schema.sql
+  - changeSet:
+      id: tag-v1.0.0
+      author: quang
+      changes:
+        - tagDatabase:
+            tag: v1.0.0
+  - include:
+      file: db/changelog/changes/002-alter-client-key-public-key.sql
+  - include:
+      file: db/changelog/changes/003-add-keycloak-sub-to-user.sql
+  - include:
+      file: db/changelog/changes/004-create-customer-registration-tables.sql
+  - include:
+      file: db/changelog/changes/005-create-account-audit-and-ban-fields.sql
+  - include:
+      file: db/changelog/changes/006-add-unique-phone-to-customer-profile.sql
+  - include:
+      file: db/changelog/changes/007-add-email-delivery-tracking-to-registration-record.sql

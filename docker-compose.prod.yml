@@ -1,0 +1,105 @@
+# Production-grade Docker Compose reference (Staging / Small-Medium Prod)
+# Bắt buộc truyền toàn bộ secret qua môi trường / Docker Secrets — KHÔNG hardcode credential
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.0
+    command: start --hostname-strict=true --proxy-headers=xforwarded --http-enabled=true
+    environment:
+      KC_DB: mysql
+      KC_DB_URL: ${KEYCLOAK_DB_URL}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME}
+      KC_HEALTH_ENABLED: "true"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  gotenberg:
+    build:
+      context: ./business-service/docker/gotenberg
+    volumes:
+      - ${BANK_VN_FONTS_DIR}:/usr/local/share/fonts/bank-vn:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  business-service:
+    build:
+      context: ./business-service
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      BUSINESS_DB_URL: ${BUSINESS_DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI}
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      GOTENBERG_BASE_URL: http://gotenberg:3000
+      LIQUIBASE_ENABLED: ${LIQUIBASE_ENABLED:-false}
+    depends_on:
+      - redis
+      - gotenberg
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI}
+      IDENTITY_SERVICE_URI: ${IDENTITY_SERVICE_URI}
+      BUSINESS_SERVICE_URI: http://business-service:8082
+      NOTIFICATION_SERVICE_URI: ${NOTIFICATION_SERVICE_URI}
+      NOTIFICATION_WS_URI: ${NOTIFICATION_WS_URI}
+      BACKEND_WS_URI: ${BACKEND_WS_URI}
+      GATEWAY_INTERNAL_SECRET: ${GATEWAY_INTERNAL_SECRET}
+      GATEWAY_CORS_ALLOWED_ORIGINS: ${GATEWAY_CORS_ALLOWED_ORIGINS}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      - business-service
+      - redis
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+volumes:
+  redis_data:

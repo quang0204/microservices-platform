@@ -1,0 +1,19 @@
+# ==============================================================================
+# API Gateway — Automated Test Profile (spring.profiles.active=test)
+# ==============================================================================
+gateway:
+  security:
+    swagger-public: false
+  rate-limit:
+    enabled: ${GATEWAY_RATE_LIMIT_ENABLED:false}
+    trust-forwarded-for: false
+
+management:
+  tracing:
+    sampling:
+      probability: 0.0
+
+logging:
+  level:
+    root: WARN
+    com.demo.gateway: INFO

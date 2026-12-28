@@ -1,0 +1,69 @@
+# ==============================================================================
+# API Gateway — Production Profile (spring.profiles.active=prod)
+# Zero localhost fallbacks & zero route duplication: routes inherit from base
+# application.yaml and bind strictly to mandatory production environment vars.
+# ==============================================================================
+server:
+  forward-headers-strategy: ${GATEWAY_FORWARD_HEADERS_STRATEGY:framework}
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT:2s}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              "[/**]":
+                allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS}
+
+gateway:
+  services:
+    identity-uri: ${IDENTITY_SERVICE_URI}
+    business-uri: ${BUSINESS_SERVICE_URI}
+    notification-uri: ${NOTIFICATION_SERVICE_URI}
+    notification-ws-uri: ${NOTIFICATION_WS_URI}
+    backend-ws-uri: ${BACKEND_WS_URI}
+  security:
+    swagger-public: false
+  rate-limit:
+    enabled: true
+    # Fail-safe: only enable when an upstream trusted proxy strips client X-Forwarded-For
+    trust-forwarded-for: ${GATEWAY_TRUST_FORWARDED_FOR:false}
+    default-requests-per-minute: ${GATEWAY_RATE_LIMIT_DEFAULT_RPM:120}
+    auth-requests-per-minute: ${GATEWAY_RATE_LIMIT_AUTH_RPM:20}
+    document-generate-requests-per-minute: ${GATEWAY_RATE_LIMIT_DOC_GEN_RPM:30}
+    admin-requests-per-minute: ${GATEWAY_RATE_LIMIT_ADMIN_RPM:60}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT}
+
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.gateway: INFO
+    com.demo.gateway: INFO

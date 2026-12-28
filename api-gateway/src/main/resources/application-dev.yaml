@@ -1,0 +1,23 @@
+# ==============================================================================
+# API Gateway — Local Development Profile (spring.profiles.active=dev)
+# ==============================================================================
+spring:
+  config:
+    import: optional:file:.env[.properties],optional:file:api-gateway/.env[.properties]
+
+gateway:
+  security:
+    swagger-public: ${GATEWAY_SWAGGER_PUBLIC:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:1.0}
+
+logging:
+  level:
+    com.demo.gateway: DEBUG

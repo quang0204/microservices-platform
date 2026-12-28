@@ -1,0 +1,58 @@
+groups:
+  - name: banking-document-platform-alerts
+    rules:
+      - alert: DocumentDeadLetterJobsPresent
+        expr: document_job_dead_letter_count > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Có ConversionJob rơi vào DEAD_LETTER"
+          description: "Hiện có {{ $value }} job ở trạng thái DEAD_LETTER cần đội vận hành kiểm tra."
+          runbook: "docs/phase8/PHASE-8C-MONITORING-RUNBOOK.md#dead-letter"
+
+      - alert: DocumentOutboxBacklogHigh
+        expr: document_outbox_pending_count > 50
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "Outbox pending backlog vượt ngưỡng"
+          description: "Số outbox_event PENDING={{ $value }} kéo dài > 5 phút. Kiểm tra Kafka hoặc OutboxRelayScheduler."
+          runbook: "docs/phase8/PHASE-8C-MONITORING-RUNBOOK.md#outbox-backlog"
+
+      - alert: DocumentPdfConversionLatencyHigh
+        expr: document_pdf_convert_duration_seconds{quantile="0.95"} > 10
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "p95 thời gian convert PDF Gotenberg > 10s"
+          description: "Gotenberg 8 có dấu hiệu quá tải CPU/RAM."
+          runbook: "docs/phase8/PHASE-8C-MONITORING-RUNBOOK.md#gotenberg-slow"
+
+      - alert: DocumentFailureRateSpike
+        expr: increase(document_job_failed_total[5m]) > 10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tỷ lệ lỗi sinh tài liệu tăng đột biến"
+          description: "Hơn 10 job thất bại trong 5 phút gần nhất (stage={{ $labels.stage }}, category={{ $labels.category }})."
+
+      - alert: HikariConnectionPoolExhausted
+        expr: hikaricp_connections_pending > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL HikariCP connection pool bị nghẽn"
+          description: "Có {{ $value }} thread đang chờ kết nối MySQL."
+
+      - alert: ServiceInstanceDown
+        expr: up{job=~"api-gateway|business-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} không phản hồi"
